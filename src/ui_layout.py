@@ -47,8 +47,8 @@ def build_ui():
                             with gr.Tabs():
                                 with gr.Tab("本地视频"):
                                     upload = gr.File(label="拖入或选择本地视频", file_types=["video"], type="filepath", height=135)
-                                with gr.Tab("B 站链接"):
-                                    url = gr.Textbox(label="链接或分享文字", placeholder="粘贴 B 站链接", lines=2)
+                                with gr.Tab("视频链接"):
+                                    url = gr.Textbox(label="链接或分享文字", placeholder="粘贴 B 站或抖音视频链接，也可以粘贴整段分享文字", lines=2)
                                     quality = gr.Dropdown(["推荐（不超过 1080p）", "最高可用", "不超过 720p", "不超过 480p"], value="推荐（不超过 1080p）", label="下载清晰度上限")
                                     download = gr.Button("下载并载入", variant="primary")
                                     cancel_download = gr.Button("取消下载", size="sm")

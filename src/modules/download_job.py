@@ -1,4 +1,5 @@
 """Run yt-dlp in an owned child so download and FFmpeg merge can be cancelled."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 from . import tasks
@@ -28,11 +30,29 @@ def worker(request_path):
     Path(request["result"]).write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
 
 
+@contextmanager
+def _work_directory(directory):
+    work = Path(tempfile.mkdtemp(prefix="download_", dir=directory))
+    try:
+        yield work
+    finally:
+        # On Windows, terminated browser children can hold profile files briefly
+        # after taskkill returns. Retry only sharing/lock violations in this job.
+        deadline = time.monotonic() + 6
+        while True:
+            try:
+                shutil.rmtree(work)
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in (32, 33) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.15)
+
+
 def download(url, directory, height=0, progress=None, _operation="download"):
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="download_", dir=directory) as temp:
-        work = Path(temp)
+    with _work_directory(directory) as work:
         request = work / "request.json"
         result_file = work / "result.json"
         request.write_text(json.dumps(dict(url=url, directory=str(work), height=height, operation=_operation,

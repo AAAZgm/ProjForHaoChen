@@ -1,31 +1,18 @@
 # -*- coding: utf-8 -*-
-"""
-B站视频下载模块
-==============
-职责：
-  1. 解析用户输入的网址（支持 b23.tv 短链、完整视频页链接），
-     返回视频标题、时长、封面等信息
-  2. 下载视频（视频流 + 音频流自动合并为一个 mp4 文件），支持进度回调
-
-实现方式：封装 yt-dlp 库。yt-dlp 会自动跟随 b23.tv 短链跳转到
-真正的 B 站视频页。合并音视频需要 ffmpeg，这里自动复用
-ffmpeg_util.get_ffmpeg_exe() 找到的二进制，无需用户额外安装。
-
-二次开发提示：
-  如需登录后才能下载的视频，可在 download() 中给 yt-dlp 传入
-  cookiesfrombrowser 参数（参考 yt-dlp 文档）。
-"""
+"""Download and probe videos using yt-dlp, FFmpeg and the Douyin public player."""
 
 import os
 import json
+from pathlib import Path
 import re
+import tempfile
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from typing import Callable, Dict, Optional
 
 import yt_dlp
 
-from . import ffmpeg_util
+from . import douyin, ffmpeg_util, storage
 
 # 进度回调函数签名：callback(percent: float, message: str)
 ProgressCallback = Optional[Callable[[float, str], None]]
@@ -35,7 +22,7 @@ ProgressCallback = Optional[Callable[[float, str], None]]
 # 核心下载类
 # ---------------------------------------------------------------------------
 class BiliDownloader:
-    """B 站视频下载器（yt-dlp 封装）"""
+    """B 站和抖音的单视频下载，以及 B 站分 P 查询。"""
 
     def __init__(self, ffmpeg_location: Optional[str] = None):
         # ffmpeg 路径：默认自动定位（imageio-ffmpeg 自带二进制）
@@ -123,6 +110,54 @@ class BiliDownloader:
             return result
 
     # ------------------------------------------------------------------
+    def _extract(self, ydl, url, download, directory=None, on_progress=None, max_height=0):
+        item_id = douyin.video_id(url)
+        if item_id is None:
+            return ydl.extract_info(url, download=download), None
+        try:
+            return ydl.extract_info(f"https://www.douyin.com/video/{item_id}", download=download), None
+        except yt_dlp.utils.DownloadError as error:
+            if "fresh cookies" not in str(error).lower():
+                raise
+        if on_progress:
+            on_progress(0.0, "正在加载抖音官方播放器")
+        info = douyin.player_info(item_id, directory)
+        if not download:
+            return info, None
+        # The player publishes one MP4 without dimension metadata. Work on a
+        # fresh file so a lower cap never alters a previously saved original.
+        with tempfile.TemporaryDirectory(dir=directory) as work:
+            options = {**ydl.params, "format": "best", "windowsfilenames": True,
+                       "outtmpl": os.path.join(work, "%(title).90B [%(id)s].%(ext)s")}
+            with yt_dlp.YoutubeDL(options) as player_download:
+                info = player_download.process_ie_result(info, download=True)
+                source = Path(player_download.prepare_filename(info))
+            self._limit_player_height(source, max_height, on_progress)
+            target = Path(storage.reserve_output(directory, source.stem, "mp4"))
+            try:
+                source.replace(target)
+            except OSError:
+                target.unlink(missing_ok=True)
+                raise
+            return info, str(target)
+
+    @staticmethod
+    def _limit_player_height(path, max_height, on_progress):
+        if not max_height or max_height <= 0:
+            return
+        media = ffmpeg_util.get_video_info(path)
+        if media["height"] <= max_height:
+            return
+        if on_progress:
+            on_progress(99.0, "正在按所选高度缩放抖音视频")
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(path)) as work:
+            scaled = os.path.join(work, "scaled.mp4")
+            ffmpeg_util.run_ffmpeg(["-i", path, "-map", "0:v:0", "-map", "0:a:0?",
+                                    "-vf", f"scale=-2:{max_height}", "-c:v", "libx264",
+                                    "-preset", "veryfast", "-crf", "18", "-c:a", "copy",
+                                    "-movflags", "+faststart", scaled])
+            os.replace(scaled, path)
+
     def parse_url(self, url: str) -> Dict:
         """解析视频链接，不下载，只返回视频信息。
 
@@ -144,7 +179,7 @@ class BiliDownloader:
         })
         with yt_dlp.YoutubeDL(opts) as ydl:
             # extract_info 会跟随短链跳转并解析出视频信息
-            info = ydl.extract_info(url, download=False)
+            info, _ = self._extract(ydl, url, False)
             if info is None:
                 raise RuntimeError("解析失败：无法获取视频信息")
 
@@ -206,13 +241,13 @@ class BiliDownloader:
         })
 
         with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+            info, player_path = self._extract(ydl, url, True, out_dir, on_progress, max_height)
             if info is None:
                 raise RuntimeError("下载失败：无法获取视频信息")
             # 多P取第1P的文件路径
             if info.get("_type") == "playlist" and info.get("entries"):
                 info = info["entries"][0]
-            path = ydl.prepare_filename(info)
+            path = player_path or ydl.prepare_filename(info)
             if not os.path.exists(path):
                 merged = info.get("filepath") or os.path.splitext(path)[0] + ".mp4"
                 if os.path.isfile(merged):

@@ -84,10 +84,10 @@ from modules.table import (TABLE_HEADERS, TABLE_DATATYPE, segments_to_table, tab
 # ---------------------------------------------------------------------------
 def on_parse_url(url: str):
     """点击"解析视频"：返回视频标题、时长、封面等信息。"""
-    url = extract_url(url)   # 支持粘贴"标题+链接"混合文字，自动提取 http 链接
-    if not url:
-        return "", 0, None, "", "请先粘贴 B 站视频链接"
     try:
+        url = extract_url(url)
+        if not url:
+            return "", 0, None, "", "请先粘贴视频链接或分享文字"
         info = _downloader.parse_url(url)
         msg = (f"识别到链接：{url}\n\n视频：《{info['title']}》\nUP主：{info['uploader']}\n"
                f"时长：{info['duration']:.1f} 秒")
@@ -98,10 +98,10 @@ def on_parse_url(url: str):
 
 def on_download(url: str, progress=gr.Progress()):
     """点击"下载视频"：下载到 downloads/ 目录并返回路径。"""
-    url = extract_url(url)   # 支持粘贴"标题+链接"混合文字，自动提取 http 链接
-    if not url:
-        return None, None, "请先粘贴 B 站视频链接"
     try:
+        url = extract_url(url)
+        if not url:
+            return None, None, "请先粘贴视频链接或分享文字"
         def cb(pct: float, msg: str):
             progress(pct / 100.0, desc=msg)
         path = _downloader.download(url, out_dir=str(runtime.data_dir() / "downloads"),

@@ -1,6 +1,9 @@
 """Extract a video URL from shared text without losing query parameters."""
 import re
 
+
+_URL = re.compile(r'''https?://[^\s<>"'，。；、！？（）【】〔〕\u4e00-\u9fff]+''', re.I)
+
 def extract_url(text) -> str:
     """从一段文字中提取 http(s) 开头的链接。
 
@@ -15,10 +18,12 @@ def extract_url(text) -> str:
         return ""
     text = str(text).strip()
     # 保留 ?p=、&、# 等 URL 字符，仅截断分享文字及包围链接的标点。
-    m = re.search(r'''https?://[^\s<>"'，。；、！？（）【】〔〕\u4e00-\u9fff]+''',
-                  text, flags=re.IGNORECASE)
-    if not m:
-        return text
-    return m.group(0).rstrip(".,;!?)\u005d}")
+    # Markdown 剪贴板可能同时带有链接显示文本和目标地址。
+    text = re.sub(r'\]\((?=https?://)', ' ', text, flags=re.I)
+    text = re.sub(r'(https?)\\://', r'\1://', text, flags=re.I)
+    urls = {match.group().rstrip(".,;!?)]}") for match in _URL.finditer(text)}
+    if len(urls) > 1:
+        raise ValueError("检测到多个不同链接，请每次粘贴一条视频的分享内容")
+    return next(iter(urls), text)
 
 

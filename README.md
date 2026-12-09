@@ -2,9 +2,11 @@
 
 把本地视频或 B 站视频剪成需要的片段，再导出 MP4 / GIF。支持消音、倍速、裁剪、水印区域淡化、分割重排和撤销重做。v1.1 开发版新增批量、多 P 选择、多文件拼接、音频导出和可携带原素材的编辑方案。
 
-## Windows 便携版
+## Windows、Linux 和 macOS 便携版
 
-当前版本：**1.1.0-beta.1（预发布）**。[下载 Windows 便携版](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.1.0-beta.1)。上一版 [1.0.0-rc.5](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.0.0-rc.5) 继续保留。
+E 阶段试用版 1.2.0-beta.3 已接入抖音公开视频。在剪辑工作台的“视频链接”里粘贴分享文案、短链或作品页，再点“下载并载入”。同一次粘贴中重复出现的相同链接只下载一次。部分作品需通过本机 Chrome、Edge 或 Chromium 加载抖音官方播放器。
+
+**1.2.0-beta.3** 提供 Windows x64、Linux x64、macOS Apple Silicon 和 macOS Intel 四个下载包。Windows 解压 ZIP 后双击 `BiliVideoTool.exe`，Linux 解压 tar.gz 后运行 `./start.sh`，macOS 15 及以上解压后双击 `Start.command`。[下载 beta.3 预发布版](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.2.0-beta.3) · [上一版 Windows 预发布包](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.1.0-beta.1)
 
 进入“3 · 批量与拼接”使用批量导出、B 站多 P 选择、多文件拼接、音频导出和编辑方案保存/恢复。88 项回归及最终便携包验证通过，用户确认功能符合预期；详见 [使用说明](docs/PORTABLE_README.md)、[D 阶段验证](docs/STAGE_D_VALIDATION.md) 和 [用户验收](docs/USER_TRIALS.md)。本地包位于 `dist/bili-video-tool-1.1.0-beta.1-windows-x64.zip`。
 

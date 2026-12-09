@@ -13,11 +13,12 @@ import webbrowser
 from . import diagnostics, runtime, tasks
 
 
-def browser_executable():
+def browser_executable(prefer_chrome=False):
     if os.name != "nt":
         return None
     candidates = []
-    for relative in ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"):
+    paths = ("Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe")
+    for relative in (reversed(paths) if prefer_chrome else paths):
         for key in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
             if os.environ.get(key):
                 candidates.append(Path(os.environ[key]) / relative)
