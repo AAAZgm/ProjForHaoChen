@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 rem ============================================================
-rem B站视频下载处理工具 - 一键安装脚本 (Windows)
+rem 轻剪 - 一键安装脚本 (Windows)
 rem 用法：双击运行 install.bat
 rem ============================================================
 chcp 65001 >nul

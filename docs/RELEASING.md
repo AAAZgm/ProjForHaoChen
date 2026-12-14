@@ -1,26 +1,53 @@
-# 维护与发布
+# 怎样打包和发布轻剪
 
-## 构建候选
+这份说明给维护者使用。只想安装轻剪，请看[便携版使用指南](PORTABLE_README.md)。
 
-1. 在 `src/modules/runtime.py` 更新版本，同步 `CHANGELOG.md`、根 README 和随包使用说明。
-2. 使用锁定的 `requirements-build.txt`，执行 `scripts/build_portable.py`。构建会下载并校验固定 ffprobe；离线重复构建可复用 `.cache/ffprobe` 中已校验归档。
-3. 仅使用成功生成的 ZIP、同名 `.sha256`、`-verification.json`；失败的 `.candidate.zip` 不能发布。
-4. 将最终 ZIP 复制到独立 Windows 普通用户环境完成离线、在线和文件管理验收；记录 OS/架构、版本、校验值。清理 PATH 的本机测试不能替代干净系统实测。
-5. 记录用户实际试用并修复阻断项，填写 `USER_TRIALS.md`。2026-10-28 用户确认两台不同电脑均达到理想效果，C 阶段按此完成当前范围验收；原三名新用户人数要求改为扩大覆盖的建议，不设固定人数门槛。
+一次完整的三系统发布需要 **4 个压缩包**。Windows 和 Linux 各 1 个，Mac 分 Apple 芯片和 Intel 两个版本。每个包再配 1 个校验文件和 1 份验证报告，合计 12 个附件。
 
-## 公开发布
+## 1. 准备版本
 
-当前工作流只上传 Actions 构建附件，不自动创建 GitHub Release。维护者确认验收通过后再创建版本标签和 Release：候选使用 prerelease，正式版去掉 rc 标记并重新构建验证。
+- 在 `src/modules/runtime.py` 更新版本号。同步检查[首页](../README.md)的四个下载地址、[版本记录](../CHANGELOG.md)和[随包指南](PORTABLE_README.md)。
+- 按[开发指南](../src/README.md)准备环境，用 `src/requirements-build.txt` 安装打包依赖。在目标系统上运行 `python scripts/build_portable.py`。Windows、Linux、两种 Mac 各自在对应系统和处理器上构建。
+- Windows 通过 [Gyan 的 8.1.2 存档](https://github.com/GyanD/codexffmpeg/releases/tag/8.1.2)取得 ffprobe。Linux 和 Mac 从 FFmpeg 源码编译。构建脚本会验证文件的 SHA256，只有校验通过的缓存才能复用。下载失败时先检查来源和版本，保留校验步骤。
 
-发布附件包含 ZIP、SHA256、验证报告；说明包含解压双击步骤、系统支持范围、截图、版本变化、已知限制和许可证入口。不要把测试配置、日志、下载素材或用户文件放进压缩包。
+也可以在 GitHub 的 **Actions** 页面手动选择工作流和分支，点 **Run workflow**。两个工作流都能手动启动。
 
-检查更新读取本仓库最新正式 Release；未发布或仅有 prerelease 时，不应提示已有正式版。候选包可直接交付试用，无需先公开发布。
+| 工作流 | 自动启动条件 | 产物 |
+| --- | --- | --- |
+| [Windows](../.github/workflows/build-exe.yml) | 推送到 `main`、推送 `v` 开头的标签，或发起和更新拉取请求 | x64 ZIP |
+| [Linux 和 macOS](../.github/workflows/build-posix.yml) | 推送到 `stage-e/platform-packages` | Linux x64、Mac arm64 和 Mac x64 的 tar.gz |
 
-## 依赖来源与许可
+## 2. 检查每个包
 
-- Python、Gradio、yt-dlp、Pillow、imageio-ffmpeg 等按锁定环境构建，版本和许可写入 `THIRD_PARTY_NOTICES.txt`，依赖许可保留在 `_internal` 元数据中。
-- FFmpeg 7.1 来自 imageio-ffmpeg 0.6.0 的 Windows 二进制；构建信息以包内 `THIRD_PARTY_NOTICES.txt` 的 `ffmpeg -L` 输出及 [imageio 构建仓库](https://github.com/imageio/imageio-ffmpeg) 为准。
-- ffprobe 8.1.2 来自 [Gyan Windows 构建](https://www.gyan.dev/ffmpeg/builds/)，归档 SHA256 固定为 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`。随包保留供应方 GPL v3 文本、构建配置、源代码提交链接及校验记录。
-- 项目源码 MIT 许可不替换依赖许可证。公开分发时应一并提供所选依赖要求的许可和对应源码获取信息。
+构建脚本先跑测试，再打包、重新解压并启动程序，检查能否完成一次本地处理。通过后，在 `dist/` 取出同一版本、同一平台的三份文件。
 
-yt-dlp 更新后先验证真实 B 站下载（完整链接、短链、分享文字、带分 P 参数链接），再重新打包；本地 HTTP 下载测试仅验证任务流程，不能替代站点兼容性验收。
+| 文件 | 核对什么 |
+| --- | --- |
+| `.zip` 或 `.tar.gz` | 文件名中的版本、系统、架构是否正确。不要发布 `build/` 中的 `.candidate` 临时包。 |
+| `.sha256` | 对压缩包重新计算 SHA256，与文件中的值逐字比对。命令见[使用指南](PORTABLE_README.md)。 |
+| `-verification.json` | 核对测试结果、文件名、字节数、校验值和构建环境。在 Actions 上构建时，还要核对源码提交编号。 |
+
+从 Actions 下载的附件可能还有一层外包装。取出里面的三份文件，保持原压缩包不变，尤其要保留 Linux 和 Mac 包内的执行权限与符号链接。
+
+## 3. 在桌面上试用
+
+自动测试能确认程序可以启动和处理素材。界面能否正常打开、用户能否找到成品，还要在对应系统的普通账户里试一遍。
+
+1. 用准备发布的压缩包，在没有预装开发环境的电脑上完整解压。Windows 还要在未安装 Python 和 FFmpeg 的环境验证。只清空本机 PATH 无法复现这个环境。
+2. 断网后导入本地素材，剪一段、预览、导出，打开成品所在文件夹。再检查中文路径、取消任务和退出程序。
+3. 联网测试 B 站完整链接、短链、分享文字及指定分集的链接。抖音用同一作品的分享文案和短链一起提交，确认只下载一次。更新 yt-dlp 后重新测试真实网站，本地模拟下载只能验证程序流程。
+4. 把实测系统、处理器、版本、文件校验值、遇到的问题和未测试的功能写进[试用记录](USER_TRIALS.md)或对应版本报告。修复影响使用的问题后，重新验证受影响的包。试用人数沿用既有约定，不设固定门槛。
+
+## 4. 发布到 GitHub
+
+Actions 只保存构建附件。确认检查结果后，由维护者为选定的提交创建版本标签和 Release。试用版勾选 **Pre-release**。发布正式版时去掉测试版本后缀，重新打包并完成验证。
+
+发布说明写清支持的系统、下载和启动步骤、改动、已知限制及许可入口，配上当前界面截图。上传前检查包里没有测试配置、日志、下载素材或用户文件。发布后从首页逐个核对下载链接。
+
+应用里的“检查更新”只查正式发行版。仓库只有试用版时，请通过发布页查看新版本。
+
+## 依赖和许可
+
+- 项目源码使用 [MIT 许可证](../LICENSE)。分发时保留各依赖自己的许可、版本和对应源码获取方式。Python、Gradio、yt-dlp、Pillow 等的信息见包内 `THIRD_PARTY_NOTICES.txt` 和 `_internal` 中的元数据。
+- FFmpeg 由 [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) 提供。Windows 当前使用 imageio-ffmpeg 0.6.0 中的 FFmpeg 7.1，具体构建和许可信息见包内记录的 `ffmpeg -L` 输出。
+- Windows 的 ffprobe 8.1.2 来自 `ffmpeg-8.1.2-essentials_build.zip`，SHA256 为 `db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec`。随包保留发布方的 GPL v3 文本、构建配置、源码提交链接和校验记录。各平台的 ffprobe 来源和最终文件校验值见 `_internal/vendor/ffprobe/source.json`。

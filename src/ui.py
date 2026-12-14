@@ -20,7 +20,7 @@ from modules.workspace import Workspace
 PRESETS = settings.PRESETS
 EMPTY_CANVAS = json.dumps({"image": "", "rect": [], "media_id": ""})
 CANVAS_HTML = '''<div class="region-tool">
-<p>在画面上拖出矩形；框选后点击下方“应用选区”。</p>
+<p>在画面上拖出一个框，选好用途，再点“应用选区”。</p>
 <canvas aria-label="画面框选区域" style="display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair;background:#111827"></canvas>
 <p class="region-label">导入视频后可提取画面</p></div>'''
 CANVAS_JS = r'''
@@ -37,8 +37,8 @@ function draw() {
     const w = Math.abs(r[2]-r[0])*canvas.width, h = Math.abs(r[3]-r[1])*canvas.height;
     ctx.fillStyle = 'rgba(20,184,166,.22)'; ctx.fillRect(x,y,w,h);
     ctx.strokeStyle = '#14b8a6'; ctx.lineWidth = 3; ctx.strokeRect(x,y,w,h);
-    element.querySelector('.region-label').textContent = `选区：${Math.round(w)} × ${Math.round(h)}（预览像素；导出自动换算）`;
-  } else element.querySelector('.region-label').textContent = img.naturalWidth ? '拖动鼠标或触屏框选' : '导入视频后可提取画面';
+    element.querySelector('.region-label').textContent = `选区宽 ${Math.round(w)}、高 ${Math.round(h)} 像素。导出时会自动换算为原视频尺寸。`;
+  } else element.querySelector('.region-label').textContent = img.naturalWidth ? '用鼠标或手指拖动即可框选' : '导入视频后可提取画面';
 }
 function position(e) {
   const r = e.target.getBoundingClientRect();
@@ -68,7 +68,7 @@ def summary(project, preset="通用 MP4", fps=15, scale=.5, directory=""):
     if preset == "GIF 动图":
         w, h = max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
     return (f"**{len([s for s in project.segments if not s.deleted])} 个片段 · 成品时长约 {duration:.2f} 秒 · {w} × {h}**\n\n"
-            f"{preset} · {'无声音' if preset == 'GIF 动图' else 'H.264 + AAC'} · 保存到 `{directory or settings.load()['output_dir']}`")
+            f"{preset} · {'无声' if preset == 'GIF 动图' else 'H.264 + AAC'} · 保存到 `{directory or settings.load()['output_dir']}`")
 
 
 def allow_result(path):
@@ -93,7 +93,7 @@ def render(project, message=""):
 
 def ensure_idle(project):
     if tasks.busy(project.id):
-        raise ValueError("任务进行中，请先取消或等待完成后再编辑")
+        raise ValueError("任务进行中。请先取消任务，或等任务完成后再编辑。")
 
 
 def frame_payload(project, at=0):
@@ -198,7 +198,7 @@ def edit(project, action, *values):
             if any(s.start < 0 or s.end > project.info["duration"] for s in rows):
                 raise ValueError("片段起止时间超出视频范围")
             project.commit(rows)
-        return render(project, "已更新；导出会严格按照片段列表顺序。可撤销本次操作。")
+        return render(project, "已更新。导出时会按列表顺序播放，改错了可以点“撤销”。")
     except Exception as error:
         return render(project, tasks.friendly_error(error))
 
@@ -206,7 +206,7 @@ def edit(project, action, *values):
 def prepare_frame(project, at, progress=gr.Progress()):
     try:
         with tasks.task(project.id):
-            return frame_payload(project, at), "画面已更新，请拖动框选"
+            return frame_payload(project, at), "画面已更新。请拖动框选要裁剪或淡化的区域。"
     except Exception as error:
         return gr.skip(), tasks.friendly_error(error)
 
@@ -251,20 +251,20 @@ def preview_segment(project, progress=gr.Progress()):
         with tasks.task(project.id, cb):
             output = VideoPipeline().process(project.path, [seg],
                 out_dir=str(runtime.session_cache() / "preview" / project.id), preset="preview", on_progress=cb)
-        return gr.update(value=allow_result(output), visible=True), "预览完成：当前片段开头最多 5 秒的处理效果", ""
+        return gr.update(value=allow_result(output), visible=True), "预览完成。这里只播放当前片段的开头，最长 5 秒。", ""
     except Exception as error:
         return gr.skip(), tasks.friendly_error(error), diagnostics.error("preview", error)
 
 
 def cancel_task(project):
-    return "正在取消并清理，请等待任务结束…" if tasks.cancel(project.id) else "当前没有运行中的任务"
+    return "正在取消任务并清理临时文件，请稍候…" if tasks.cancel(project.id) else "当前没有运行中的任务"
 
 
 def save_preferences(output, download, preset, fps, scale, days, acceleration="auto"):
     try:
         settings.save(output_dir=output, download_dir=download, preset=preset,
                       gif_fps=fps, gif_scale=scale, cache_days=days, acceleration=acceleration)
-        return "设置已保存，下次启动会自动恢复。已打开的其他页面可点击“重新读取设置”。"
+        return "设置已保存，下次启动会自动沿用。其他已打开的页面可点“重新读取设置”同步。"
     except Exception as error:
         diagnostics.error("settings", error)
         return tasks.friendly_error(error)
@@ -298,9 +298,9 @@ def open_saved_folder(kind):
 def cleanup():
     try:
         removed, size, skipped = storage.clean_cache()
-        return (f"已清理 {removed} 组历史缓存，释放 {size / 1024 / 1024:.1f} MB。"
-                f"本次运行的素材和预览受到保护，将在退出时清理；下载素材和导出成品不会删除。"
-                + (f"{skipped} 组正在占用或含特殊链接的缓存已跳过。" if skipped else ""))
+        return (f"已清理 {removed} 组旧缓存，腾出 {size / 1024 / 1024:.1f} MB。"
+                "本次使用的临时文件受到保护，退出轻剪时才会清理。下载的素材和导出的成品都会保留。"
+                + (f"另有 {skipped} 组缓存正在使用或包含特殊链接，已跳过。" if skipped else ""))
     except Exception as error:
         return tasks.friendly_error(error)
 

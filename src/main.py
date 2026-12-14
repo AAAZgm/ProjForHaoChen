@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-B站视频下载处理工具 - 主程序（网页界面）
+轻剪 · 视频下载与编辑（网页界面）
 ========================================
 启动方式：
     python main.py        # 或执行 start.sh / start.bat
@@ -52,8 +52,8 @@ if hasattr(sys.stdout, "reconfigure"):
 # Windows 下若未通过 start.bat 启动（未设置 PYTHONUTF8），提示用户，
 # 否则 yt-dlp 合并音视频时子进程输出会因 GBK 解码崩溃。
 if os.name == "nt" and not sys.flags.utf8_mode:
-    print("提示：请用 start.bat 启动本工具（已自动开启 UTF-8 模式），"
-          "直接运行 python main.py 可能导致下载合并时报错。")
+    print("建议双击 start.bat 启动轻剪，它会自动开启 UTF-8 模式。"
+          "直接运行 python main.py 可能导致下载或合并视频失败。")
 
 import gradio as gr
 
@@ -89,7 +89,7 @@ def on_parse_url(url: str):
         if not url:
             return "", 0, None, "", "请先粘贴视频链接或分享文字"
         info = _downloader.parse_url(url)
-        msg = (f"识别到链接：{url}\n\n视频：《{info['title']}》\nUP主：{info['uploader']}\n"
+        msg = (f"识别到链接：{url}\n\n视频：《{info['title']}》\n作者：{info['uploader']}\n"
                f"时长：{info['duration']:.1f} 秒")
         return info["title"], info["duration"], info["thumbnail"], info["uploader"], msg
     except Exception as e:
@@ -106,7 +106,7 @@ def on_download(url: str, progress=gr.Progress()):
             progress(pct / 100.0, desc=msg)
         path = _downloader.download(url, out_dir=str(runtime.data_dir() / "downloads"),
                                     on_progress=cb)
-        return path, path, f"识别到链接：{url}\n下载成功！保存在：\n{path}\n（可到「② 处理导出」页使用）"
+        return path, path, f"识别到链接：{url}\n下载成功。可在“剪辑工作台”中打开这个文件：\n{path}"
     except Exception as e:
         return None, None, f"下载失败：{e}"
 
@@ -124,8 +124,8 @@ def on_load_video(video_path):
         rows = segments_to_table(segs)
         return rows, info["duration"], (
             f"视频时长 {info['duration']:.1f} 秒，"
-            f"分辨率 {info['width']}×{info['height']}（宽×高，"
-            f"水印/裁剪坐标都以这个像素坐标系为准），共 {len(rows)} 行片段"
+            f"画面宽 {info['width']}、高 {info['height']} 像素，共 {len(rows)} 个片段。"
+            "请按原视频的像素尺寸填写水印和裁剪位置。"
         )
     except Exception as e:
         return None, 0, f"读取失败：{e}"
@@ -134,7 +134,7 @@ def on_load_video(video_path):
 def on_reset_table(duration):
     """重置片段表格为整片。"""
     segs = segmenter.make_full_segment(float(duration or 0))
-    return segments_to_table(segs), "已重置为整片（起点0 → 终点为视频时长）"
+    return segments_to_table(segs), "已重置为整片，从第 0 秒一直保留到视频结束。"
 
 
 def on_add_segment(start, end, table):
@@ -146,17 +146,17 @@ def on_add_segment(start, end, table):
     # 新片段：默认不做任何处理（变速1倍、不裁剪、不消音）
     rows.append([round(start, 3), round(end, 3), False, False, 1.0,
                  0, 0, 0, 0, 0, 0, 0, 0, "delogo"])
-    return rows, f"已添加片段 {start:.1f}s ~ {end:.1f}s（共 {len(rows)} 行）"
+    return rows, f"已添加第 {start:.1f} 秒至第 {end:.1f} 秒的片段。现在共有 {len(rows)} 个片段。"
 
 
 # ---------------------------------------------------------------------------
 def on_apply_wm(state, x, y, w, h, table):
     """把框选的水印区域应用到片段表格的所有行。"""
     if not state:
-        return gr.update(), "请先点「提取画面，开始框选」"
+        return gr.update(), "请先点“提取当前画面，开始框选”。"
     rows = table_to_segments(table)
     if not rows:
-        return gr.update(), "片段表格为空，请先读取视频信息"
+        return gr.update(), "片段表格为空，请先导入视频。"
     _, W, H = state
     # delogo 模式要求避开画面边缘，这里钳制后把最终值填进表格
     wm = sanitize_watermark({"x": int(x), "y": int(y), "w": int(w), "h": int(h),
@@ -166,7 +166,7 @@ def on_apply_wm(state, x, y, w, h, table):
     for seg in rows:
         seg.watermark = wm
     return segments_to_table(rows), \
-        f"已把水印区域（X={wm['x']} Y={wm['y']} 宽={wm['w']} 高={wm['h']}）应用到全部 {len(rows)} 行片段"
+        f"已将水印区域（X={wm['x']} Y={wm['y']} 宽={wm['w']} 高={wm['h']}）应用到全部 {len(rows)} 个片段。"
 
 
 def on_process(video_path, table, out_format, gif_fps, gif_scale,
@@ -176,7 +176,7 @@ def on_process(video_path, table, out_format, gif_fps, gif_scale,
         return None, "请先选择视频文件"
     segments = table_to_segments(table)
     if not segments:
-        return None, "片段表格为空，请先点击「读取视频信息」或手动填写片段"
+        return None, "片段表格为空，请先导入视频或手动填写片段。"
 
     def cb(pct: float, msg: str):
         progress(pct / 100.0, desc=msg)
@@ -191,7 +191,7 @@ def on_process(video_path, table, out_format, gif_fps, gif_scale,
             gif_scale=float(gif_scale),
             on_progress=cb,
         )
-        return out_path, f"处理完成！文件保存在：\n{out_path}"
+        return out_path, f"处理完成。成品已保存到：\n{out_path}"
     except Exception as e:
         return None, f"处理失败：{e}"
 
@@ -212,7 +212,7 @@ def entrypoint():
         from modules.download_job import worker
         worker(sys.argv[2])
         return
-    parser = argparse.ArgumentParser(description="B站视频下载处理工具")
+    parser = argparse.ArgumentParser(description="轻剪 · 下载 B 站和抖音视频，剪辑或拼接本地视频。")
     parser.add_argument("--version", action="version", version=runtime.APP_VERSION)
     parser.add_argument("--no-browser", action="store_true", help="启动时不自动打开浏览器")
     parser.add_argument("--port", type=int, default=None, help="指定本地服务端口")
@@ -275,7 +275,7 @@ def entrypoint():
         def goodbye():
             return app_window.GOODBYE_HTML
         instance.publish(url)
-        print(f"页面地址：{url}\n再次双击可返回轻剪窗口。点击“设置与帮助 → 退出程序”会同时关闭轻剪窗口和后台。", flush=True)
+        print(f"页面地址：{url}\n再次双击启动图标可返回轻剪窗口。要完全退出，请在“设置与帮助”里点“退出程序”。", flush=True)
         if not args.no_browser:
             lifecycle.reopen()
         lifecycle.shutdown.wait()

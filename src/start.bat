@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 rem ============================================
-rem Bili video download & process tool - launcher
+rem Qingjian video editor - launcher
 rem Uses the project .venv created by install.bat.
 rem Auto-opens browser after startup.
 rem ============================================

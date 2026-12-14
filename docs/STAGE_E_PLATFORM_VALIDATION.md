@@ -1,16 +1,14 @@
-# E 阶段：macOS / Linux 发行包
+# E 阶段 beta.1 首次为 Mac 和 Linux 打包
 
-本页保留 beta.1 的历史验证。最新交付为 [1.2.0-beta.2 审计修订](STAGE_E_BETA2_VALIDATION.md)：已补上 macOS 旧系统启动提示并修正 ffprobe 清单哈希，beta.1 的原包与记录继续保留。
+2026-11-07，`1.2.0-beta.1` 分别在 Apple Silicon Mac、Intel Mac 和 Linux x64 上构建。三个包都通过了自动测试，包括解压后运行程序、导出视频和恢复编辑方案。当时还没有完成桌面试用、Apple 开发者签名与公证，也没有公开发布。
 
-日期：2026-11-07。候选版本：1.2.0-beta.1。状态：三个原生发行包已生成并通过自动化验证；桌面用户试用、Apple 签名/公证和公开发布尚未进行。
+本版只扩展了操作系统支持，下载站点和硬件编码方式保持不变。后续版本补上了旧版 macOS 启动提示，修正了 ffprobe 清单中的校验值。详见 [1.2.0-beta.2 审计修订](STAGE_E_BETA2_VALIDATION.md)。原 beta.1 包和验证记录仍然保留。
 
-本轮仅开展用户指定的操作系统扩展；站点扩展与新增硬件编码不在本轮范围。
-
-| 目标 | 原生构建环境 | 产物 | 当前验证 |
+| 目标 | 原生构建环境 | 产物 | beta.1 验证结果 |
 | --- | --- | --- | --- |
-| macOS Apple Silicon | macOS 15.8.2 / arm64 | macos-arm64.tar.gz | 回归、冻结包及解压 API 流程通过 |
-| macOS Intel | macOS 15.7.9 / x64 | macos-x64.tar.gz | 回归、冻结包及解压 API 流程通过 |
-| Linux x64 | Ubuntu 22.04 / x64，glibc 2.35 | linux-x64.tar.gz | 回归、冻结包及解压 API 流程通过 |
+| macOS Apple Silicon | macOS 15.8.2 / arm64 | macos-arm64.tar.gz | 自动测试、打包检查、解压后调用 API 均通过 |
+| macOS Intel | macOS 15.7.9 / x64 | macos-x64.tar.gz | 自动测试、打包检查、解压后调用 API 均通过 |
+| Linux x64 | Ubuntu 22.04 / x64，glibc 2.35 | linux-x64.tar.gz | 自动测试、打包检查、解压后调用 API 均通过 |
 
 ## 构建证据
 
@@ -38,6 +36,11 @@
 
 构建执行源码回归，然后从候选 tar.gz 解压到中文/空格目录，检查执行权限、内部链接、冻结运行环境、随包媒体工具、编辑/导出、下载子进程及取消、跨会话隔离、方案恢复和正常退出。成功后才生成最终命名的包与 SHA256/verification.json。三个包都通过了 MP4/GIF、裁剪与水印预览、批量音频、混合素材拼接、退出时取消、重启恢复方案后导出等流程；没有可用 NVIDIA 编码器时自动使用 CPU。
 
-运行器 API 检查不代表桌面 GUI 验收、Gatekeeper 公证或全部发行版兼容。macOS 当前未提供 Developer ID 签名/公证；没有实测 Finder 首次打开、默认浏览器及文件管理器的视觉交互。Linux 不支持 musl，未覆盖各发行版/桌面环境。未新增 Apple VideoToolbox 或 AMD/Intel 硬件编码。下载验证使用本地 HTTP 实际 yt-dlp 子进程及取消流程；没有在这三个平台复验真实 B 站联网下载，不将 D 阶段 Windows 实网验证直接计入新平台。
+## 自动测试没有覆盖的情况
 
-用户素材、旧发行包及 Windows 已有验收保持不变。未公开发布新版本。
+- **Mac** 的测试通过 API 操作程序，未检查从 Finder 首次打开、默认浏览器或文件管理器中的实际界面。该版没有 Developer ID 签名或 Apple 公证。
+- **Linux** 不支持 musl，也没有逐一测试所有发行版和桌面环境。
+- **硬件编码** 没有新增 Apple VideoToolbox 或 AMD/Intel 支持。
+- **下载** 使用本地 HTTP 服务和真实的 yt-dlp 子进程，测试了下载与取消。D 阶段曾在 Windows 上联网下载 B 站视频，这三个新平台还没有做同样的测试。
+
+用户素材、旧发行包和 Windows 的验收结果均保持不变。

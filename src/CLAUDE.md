@@ -1,25 +1,28 @@
-# CLAUDE.md
+# 轻剪代码维护指南
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+这份说明供在仓库中维护代码的开发者和 Claude Code 使用。用户操作请看[便携版指南](../docs/PORTABLE_README.md)。
 
-## 项目概述
+## 先了解程序如何工作
 
-B站视频下载 + 处理工具:粘贴 B 站链接下载视频,再按"片段"做去水印 / 消音 / 变速 / 裁剪,导出为 mp4 或 gif。网页界面基于 Gradio,**所有处理逻辑都在 `modules/` 包中,不依赖 UI,可直接编程调用**。
+轻剪可以导入本地视频，也可以下载 B 站和抖音视频。用户在 Gradio 页面上安排片段顺序、消音、调速、裁剪画面或淡化水印，再导出视频、动图或音频。核心处理代码放在 `modules/` 中，可以单独调用。修改界面时，注意保留已有回调的参数和返回值。
 
-## 常用命令
+## 启动、测试和打包
+
+先按[源码运行说明](README.md)创建并启用 `src/.venv`。在仓库根目录按需运行下列命令。第一次安装也可以直接用 `src/install.bat` 或 `bash src/install.sh`，后续用 `src/start.bat` 或 `bash src/start.sh` 启动。
 
 ```bash
-# 安装依赖(或双击 install.bat / bash install.sh,会创建 .venv)
-pip install -r requirements.txt
-python ../scripts/prepare_ffprobe.py
+# 手动安装运行依赖并准备 ffprobe
+python -m pip install -r src/requirements.txt
+python scripts/prepare_ffprobe.py
 
-# 运行(启动后自动打开浏览器;或 start.bat / bash start.sh)
-python main.py
+# 启动轻剪
+python -X utf8 src/main.py
 
-# 在仓库根目录运行离线回归（使用项目虚拟环境）
+# 运行离线测试
 python -m unittest discover -s tests -v
 
-# 在仓库根目录测试、构建并验证便携 ZIP（或在 src 双击 build.bat）
+# 安装打包依赖，构建并验证便携包
+python -m pip install -r src/requirements-build.txt
 python scripts/build_portable.py
 ```
 
@@ -52,7 +55,7 @@ python scripts/build_portable.py
 - **`modules/exporter.py`** —— `concat_videos()` 拼接、`export_mp4()`、`export_gif()`(palettegen/paletteuse 两遍法)。
 - **`modules/ffmpeg_util.py`** —— ffmpeg 二进制定位、命令执行、视频信息读取。
 - **`modules/process_performance.py`** —— 对本次 FFmpeg 子进程尽力请求 Windows HighQoS，保留非执行速度策略；API 不支持或权限不足只记录日志，不得阻断处理/清理。不得改全局电源、优先级类别或显卡设置。
-- **`modules/downloader.py`** —— `BiliDownloader` 封装 yt-dlp。
+- **`modules/downloader.py` 和 `modules/douyin.py`** 负责识别视频链接、调用 yt-dlp 和读取抖音官方播放器信息。
 - **`modules/settings.py`** —— 当前用户的原子 JSON 配置，损坏备份恢复；目录、导出预设、GIF 和缓存保留天数。
 - **`modules/storage.py`** —— 独占创建防覆盖、文件名校验、剩余空间检查，以及只针对已退出运行目录的缓存清理。
 - **`modules/lifecycle.py`** —— 用户配置级实例锁、已运行实例验证、可用端口与退出；不得通过猜测 PID 结束进程。
@@ -84,12 +87,12 @@ python scripts/build_portable.py
 - 有裁剪时 `pipeline._common_size()` 取第一个保留片段的裁剪尺寸作为统一输出分辨率,其余片段等比缩放 + 黑边补齐
 - `normalized=True` 仅供管线自身标准片段使用，concat demuxer 复制视频流，清单用视频时长；AAC 合并时重新对齐并编码，补齐/裁去尾部到总视频时长。其他调用保留原 concat 滤镜路径。
 
-### delogo 去水印限制
+### 水印淡化的边界要求
 
-`delogo` 滤镜靠区域外侧像素做插值,区域四周必须留 `DELOGO_MARGIN = 2` 像素边距,**紧贴画面边缘会直接报错**。所有水印区域都要过 `editor.sanitize_watermark()` 修正(UI 框选时也用它)。
+`delogo` 会用框外像素填补框内区域。四周必须各留 `DELOGO_MARGIN = 2` 像素，紧贴边缘会报错。所有水印选区（包括界面框选）都要经过 `editor.sanitize_watermark()` 修正。
 
 ## 二次开发提示
 
-- 编程方式调用:`from modules.pipeline import VideoPipeline; pipe.process("input.mp4", segments=[...], out_format="mp4")`。
+- 已有 `Segment` 列表时，从 `modules.pipeline` 导入 `VideoPipeline`，再调用 `VideoPipeline().process("input.mp4", segments=segments, out_format="mp4")`。
 - 扩展新导出格式、AI 去水印模型等:在对应模块加函数,并在 `pipeline.process()` 中挂载。
 - 登录才能下载的视频:在 `BiliDownloader.download()` 给 yt-dlp 传 `cookiesfrombrowser`。

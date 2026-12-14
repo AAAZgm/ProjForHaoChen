@@ -53,7 +53,7 @@ def from_editor(project, studio, replace=False):
             studio.merged_output = ""
         else:
             studio.add(project)
-        return render(studio, "当前剪辑已更新到列表" if replace else "当前剪辑已加入列表，可继续添加其他素材")
+        return render(studio, "已用当前剪辑更新列表中的所选项" if replace else "当前剪辑已加入列表，可继续添加其他素材")
     except Exception as error:
         return render(studio, tasks.friendly_error(error))
 
@@ -70,7 +70,7 @@ def to_editor(studio, project):
             loaded.id = project.id
             frame = ui.frame_payload(loaded)
         ui.allow_result(loaded.path)
-        return (*ui.render(loaded, f"已载入列表素材：{item.name}。编辑后到批量页点击“用当前剪辑更新所选项”。"),
+        return (*ui.render(loaded, f"已载入列表素材 {item.name}。改好后回到“批量与拼接”，点“用当前剪辑更新所选项”。"),
                 loaded.path, frame, gr.update(value=0, maximum=max(.1, loaded.info["duration"])), gr.update(selected="editor"))
     except Exception as error:
         return (*ui.render(project, tasks.friendly_error(error)), gr.skip(), gr.skip(), gr.skip(), gr.skip())
@@ -94,9 +94,9 @@ def change(studio, action, selected=None):
 
 def run(studio, mode, format_name, directory, name, acceleration, fps, scale, resume=False, progress=gr.Progress()):
     if tasks.busy(studio.id):
-        yield (*render(studio, "已有任务，请等待完成或取消"), gr.skip())
+        yield (*render(studio, "列表里还有任务在运行，请等它完成或点“取消批量任务”。"), gr.skip())
         return
-    yield (*render(studio, "准备处理；已完成的成品会保留，可随时取消"), gr.skip())
+    yield (*render(studio, "正在准备处理列表。中途取消也会保留已导出的文件。"), gr.skip())
     try:
         with tasks.task(studio.id, report(progress)):
             message = model.run(studio, mode == "按顺序拼接", format_name, directory, name, acceleration,
@@ -114,7 +114,7 @@ def parse_parts(url, studio, progress=gr.Progress()):
             studio.parts = []
             studio.parts = download_job.parts(extract_url(url), report(progress))
         choices = [(f"P{p['page']} · {p['title']}", str(i)) for i, p in enumerate(studio.parts)]
-        return (*render(studio, f"已识别 {len(choices)} 个分 P，请勾选后下载"), gr.update(choices=choices, value=[]))
+        return (*render(studio, f"已识别 {len(choices)} 个分 P，请勾选要下载的部分。"), gr.update(choices=choices, value=[]))
     except Exception as error:
         return (*render(studio, tasks.friendly_error(error)), gr.update(choices=[], value=[]))
 
@@ -127,7 +127,7 @@ def download_parts(selected, quality, studio, progress=gr.Progress()):
             if not indices or any(i < 0 or i >= len(studio.parts) for i in indices):
                 raise ValueError("请先识别分 P 并勾选要下载的项目")
             if len(indices) + len(studio.items) > model.MAX_ITEMS:
-                raise ValueError("加入后超过 100 项，请分批下载")
+                raise ValueError("列表最多容纳 100 项，请少选几个分 P 或移除部分素材")
             folder = settings.load()["download_dir"]
             for index, chosen in enumerate(indices):
                 tasks.check()
@@ -151,7 +151,7 @@ def save_plan(studio, directory, name, mode, format_name, fps, scale, progress=g
         with tasks.task(studio.id, report(progress)):
             path = project_file.save(studio, directory, name,
                 dict(merge=mode == "按顺序拼接", format=format_name, fps=fps, scale=scale), report(progress))
-        return ui.allow_result(path), "方案已保存，包含原素材和编辑设置；可以重启或换电脑后恢复"
+        return ui.allow_result(path), "方案已保存。把这个 .qjproj 文件复制到另一台电脑，就能用轻剪继续编辑。"
     except Exception as error:
         return gr.skip(), tasks.friendly_error(error)
 
@@ -163,7 +163,7 @@ def load_plan(path, studio, progress=gr.Progress()):
             # Commit only after all media, parameters and checksums have passed.
             studio.items, studio.selected, studio.parts = restored.items, restored.selected, []
             studio.merged_output = ""
-        return (*render(studio, "方案已恢复。可直接导出，或载入所选素材继续编辑。"),
+        return (*render(studio, "方案已恢复。可以直接导出，也可以选一项载入剪辑工作台继续编辑。"),
                 "按顺序拼接" if options["merge"] else "分别导出", options["format"], options["fps"], options["scale"], None,
                 gr.update(choices=[], value=[]))
     except Exception as error:
@@ -173,7 +173,7 @@ def load_plan(path, studio, progress=gr.Progress()):
 def build_panel(config):
     c = {}
     c["state"] = gr.State(lambda: model.Studio(), delete_callback=lambda s: tasks.cancel(s.id))
-    gr.Markdown("### 批量与拼接\n添加多个素材，或把剪辑工作台的结果加入列表。选择“分别导出”或“按顺序拼接”，也可以只保存音频。")
+    gr.Markdown("### 批量与拼接\n想为每项素材各存一个文件，选“分别导出”。想把列表合成一个文件，选“按顺序拼接”。只需要声音时，在“成品格式”里选择音频。")
     with gr.Row(equal_height=False):
         with gr.Column(scale=1, min_width=320, elem_classes="work-panel"):
             c["files"] = gr.File(label="添加本地视频（可多选）", file_count="multiple", type="filepath",
@@ -181,7 +181,7 @@ def build_panel(config):
             c["add"] = gr.Button("加入列表", variant="primary")
             c["from_editor"] = gr.Button("将当前剪辑加入列表")
             with gr.Accordion("B 站多 P 下载", open=False):
-                c["url"] = gr.Textbox(label="视频链接或分享文字")
+                c["url"] = gr.Textbox(label="视频链接或分享文字", placeholder="粘贴 B 站视频链接，再点“识别分 P”")
                 c["parse"] = gr.Button("识别分 P")
                 c["parts"] = gr.CheckboxGroup(label="选择要下载的分 P", choices=[])
                 c["quality"] = gr.Dropdown([("最高可用", "0"), ("1080P", "1080"), ("720P", "720")], value="0", label="清晰度上限")
@@ -195,12 +195,12 @@ def build_panel(config):
                     c[key] = gr.Button(label, size="sm")
             c["to_editor"] = gr.Button("载入所选素材到剪辑工作台")
             c["replace"] = gr.Button("用当前剪辑更新所选项")
-            gr.Markdown("列表保留加入时的剪辑设置。修改后请点击“用当前剪辑更新所选项”。移除列表项不会删除原素材或已有成品。")
+            gr.Markdown("在工作台改好后，回到这里选中对应素材，点“用当前剪辑更新所选项”。从列表移除素材时，原文件和成品都会保留。")
     with gr.Row(equal_height=False):
         with gr.Column(elem_classes="work-panel"):
             c["mode"] = gr.Radio(["分别导出", "按顺序拼接"], value="分别导出", label="处理方式")
             c["format"] = gr.Dropdown(model.FORMATS, value="通用 MP4", label="成品格式")
-            gr.Markdown("拼接按列表顺序，以首个素材的画面尺寸（含裁剪）统一，其他画面等比缩放并补边。音频导出保留截取、倍速和消音；无声素材补静音。")
+            gr.Markdown("拼接时，成品尺寸以第一项素材为准。如果做过裁剪，就用裁剪后的尺寸。其他画面会等比缩放，空白处补黑边。只导出音频时，截取、倍速和消音仍然生效，无声部分保留为静音。")
             with gr.Row():
                 c["fps"] = gr.Slider(5, 30, value=15, step=1, label="GIF 帧率", visible=False)
                 c["scale"] = gr.Slider(.1, 1, value=.5, step=.05, label="GIF 缩放", visible=False)
@@ -212,10 +212,10 @@ def build_panel(config):
                 c["resume"] = gr.Button("继续未完成任务")
             c["cancel"] = gr.Button("取消批量任务", variant="stop")
         with gr.Column(elem_classes="work-panel"):
-            c["status"] = gr.Markdown("先添加素材。", elem_classes="status-note")
+            c["status"] = gr.Markdown("先添加本地视频或当前剪辑，再点“开始处理列表”。", elem_classes="status-note")
             c["results"] = gr.File(label="已完成成品（可分别下载）", file_count="multiple", interactive=False)
             with gr.Accordion("保存与恢复编辑方案", open=True):
-                gr.Markdown("方案包含列表顺序、片段设置和原素材，可换电脑恢复。文件大小接近原素材总量，最多 100 个素材、20 GB。")
+                gr.Markdown("方案文件（.qjproj）包含原视频、列表顺序和剪辑设置，大小接近原视频总量。每个方案最多保存 100 项，原视频合计最多 20 GB。恢复方案会替换当前列表。")
                 c["plan_name"] = gr.Textbox(value="轻剪方案", label="方案名称")
                 c["save"] = gr.Button("保存整个列表为方案")
                 c["saved"] = gr.File(label="已保存方案", interactive=False)
@@ -242,7 +242,7 @@ def bind(c, editor_state, import_outputs, pages):
     def resume(s, mode, fmt, directory, name, acceleration, fps, scale, progress=gr.Progress()):
         yield from run(s, mode, fmt, directory, name, acceleration, fps, scale, True, progress)
     bind_button("resume", resume, inputs, outputs + [c["results"]])
-    c["cancel"].click(lambda s: "正在取消；已完成成品会保留" if tasks.cancel(s.id) else "当前没有进行中的批量任务",
+    c["cancel"].click(lambda s: "正在取消，已导出的文件会保留。" if tasks.cancel(s.id) else "当前没有进行中的批量任务",
                        state, c["status"], queue=False, api_name="studio_cancel")
     bind_button("parse", parse_parts, [c["url"], state], outputs + [c["parts"]])
     bind_button("download", download_parts, [c["parts"], c["quality"], state])

@@ -35,7 +35,7 @@ def build_ui():
     config = settings.load()
     with gr.Blocks(title="轻剪 · 视频下载与编辑", fill_width=True) as demo:
         state = gr.State(lambda: Workspace(), delete_callback=lambda p: tasks.cancel(p.id) if p else None)
-        gr.HTML(f'<header class="app-hero"><div><h1>轻剪</h1><p>导入素材，留下需要的片段，保存成品。</p></div><span class="app-badge">本地视频工具 · {runtime.APP_VERSION}</span></header>')
+        gr.HTML(f'<header class="app-hero"><div><h1>轻剪</h1><p>剪取视频片段，拼接多段视频，或单独保存声音。</p></div><span class="app-badge">本地视频工具 · {runtime.APP_VERSION}</span></header>')
         if settings.notice():
             gr.Markdown(settings.notice(), elem_classes="status-note")
         with gr.Tabs(selected="editor") as pages:
@@ -43,17 +43,17 @@ def build_ui():
                 with gr.Row(equal_height=False):
                     with gr.Column(scale=1, min_width=280):
                         with gr.Column(elem_classes="work-panel"):
-                            gr.Markdown("### 导入素材\n选择一种方式，完成后自动载入。", elem_classes="section-heading")
+                            gr.Markdown("### 导入素材\n选一个本地视频，或粘贴 B 站、抖音链接。", elem_classes="section-heading")
                             with gr.Tabs():
                                 with gr.Tab("本地视频"):
                                     upload = gr.File(label="拖入或选择本地视频", file_types=["video"], type="filepath", height=135)
                                 with gr.Tab("视频链接"):
-                                    url = gr.Textbox(label="链接或分享文字", placeholder="粘贴 B 站或抖音视频链接，也可以粘贴整段分享文字", lines=2)
+                                    url = gr.Textbox(label="链接或分享文字", placeholder="一次粘贴一条视频，整段分享文字也可以", lines=2)
                                     quality = gr.Dropdown(["推荐（不超过 1080p）", "最高可用", "不超过 720p", "不超过 480p"], value="推荐（不超过 1080p）", label="下载清晰度上限")
                                     download = gr.Button("下载并载入", variant="primary")
                                     cancel_download = gr.Button("取消下载", size="sm")
                         with gr.Column(elem_classes="work-panel"):
-                            gr.Markdown("### 片段列表\n从上到下，就是成品播放顺序。", elem_classes="section-heading")
+                            gr.Markdown("### 片段列表\n成品按列表顺序播放。选中片段后可上移或下移。", elem_classes="section-heading")
                             selected = gr.Dropdown([], label="当前片段", interactive=True)
                             with gr.Row():
                                 up = gr.Button("上移", size="sm", elem_classes="compact-action")
@@ -64,7 +64,7 @@ def build_ui():
                                 redo = gr.Button("重做", size="sm")
                             with gr.Accordion("重置与高级参数", open=False):
                                 reset = gr.Button("重置为整片", size="sm")
-                                gr.Markdown("高级表格修改后需应用；重复行会重复播放。")
+                                gr.Markdown("每行代表一个片段，重复的行会播放多次。改完请点“应用高级参数”。")
                                 table = gr.Dataframe(headers=TABLE_HEADERS, datatype=TABLE_DATATYPE, type="array", value=[], interactive=True, label="高级片段参数")
                                 save_table = gr.Button("应用高级参数", size="sm")
                     with gr.Column(scale=3, min_width=460):
@@ -92,7 +92,7 @@ def build_ui():
                                         speed = gr.Dropdown([.25, .5, 1, 1.5, 2, 4], value=1, label="播放倍速", allow_custom_value=True)
                                     effects = gr.Button("应用声音与速度")
                                 with gr.Tab("裁剪与水印"):
-                                    gr.Markdown("拖动框选画面，再应用效果。水印淡化用周围像素填补，请先预览效果。")
+                                    gr.Markdown("先暂停视频，点“同步播放位置”，再提取画面。裁剪只保留框内画面，淡化水印会用周围的画面填补框内区域。")
                                     frame_button = gr.Button("提取当前画面，开始框选", size="sm")
                                     canvas = gr.HTML(actions.EMPTY_CANVAS, html_template=actions.CANVAS_HTML, js_on_load=actions.CANVAS_JS, elem_id="region-canvas")
                                     region_mode = gr.Radio(["裁剪画面", "水印淡化"], value="裁剪画面", label="选区用途")
@@ -101,27 +101,27 @@ def build_ui():
                                         clear_region = gr.Button("清除画面效果")
                             preview = gr.Button("预览当前片段效果 · 最多 5 秒")
                             short_video = gr.Video(label="效果预览", interactive=False, visible=False, height=250)
-                status = gr.Markdown("先导入视频，再设置片段或画面效果。", elem_classes="status-note")
+                status = gr.Markdown("只想截取一段？导入后设置起点和终点，再点“应用起止时间”。", elem_classes="status-note")
                 go_export = gr.Button("下一步：导出成品 →", variant="primary", elem_classes="primary-action")
 
             with gr.Tab("2 · 导出成品", id="export") as export_page:
                 with gr.Row(equal_height=False):
                     with gr.Column(scale=1, min_width=320, elem_classes="work-panel"):
-                        gr.Markdown("### 导出选项\n选择格式与保存位置，随后开始导出。", elem_classes="section-heading")
+                        gr.Markdown("### 导出选项", elem_classes="section-heading")
                         preset = gr.Radio(actions.PRESETS, value=config["preset"], label="成品格式")
-                        gr.Markdown("通用 MP4 保留画面尺寸；较小 MP4 适合分享；GIF 无声音。")
+                        gr.Markdown("保留剪辑后的画面尺寸，选“通用 MP4”。想减小文件，选“较小 MP4”。GIF 动图没有声音。")
                         fps = gr.Slider(5, 30, value=config["gif_fps"], step=1, label="GIF 帧率", visible=config["preset"] == "GIF 动图")
                         scale = gr.Slider(.1, 1, value=config["gif_scale"], step=.05, label="GIF 缩放比例", visible=config["preset"] == "GIF 动图")
-                        acceleration = gr.Dropdown([("自动加速（推荐）", "auto"), ("CPU 兼容模式", "cpu")], value=config["acceleration"], label="编码方式", info="可用时使用 NVIDIA 显卡编码，并为支持的 AV1 视频尝试显卡解码；失败自动回退 CPU。画面效果仍需 CPU 处理。")
-                        output_name = gr.Textbox(label="成品文件名（不含扩展名）", placeholder="留空自动命名，同名文件会避重")
-                        output_dir = gr.Textbox(value=config["output_dir"], label="成品保存文件夹", info="填写完整路径，导出时自动记住")
+                        acceleration = gr.Dropdown([("自动加速（推荐）", "auto"), ("CPU 兼容模式", "cpu")], value=config["acceleration"], label="编码方式", info="自动加速会优先使用支持的 NVIDIA 显卡。加速失败时，轻剪会自动改用 CPU。")
+                        output_name = gr.Textbox(label="成品文件名（不含扩展名）", placeholder="留空自动命名，遇到同名文件会加后缀")
+                        output_dir = gr.Textbox(value=config["output_dir"], label="成品保存文件夹", info="填写文件夹的完整路径，轻剪会在导出时记住它。")
                         estimate = gr.Markdown(actions.summary(Workspace()), elem_classes="status-note")
                         export = gr.Button("开始导出", variant="primary", elem_classes="primary-action")
                         cancel = gr.Button("取消当前任务", size="sm")
                         back = gr.Button("← 返回剪辑", size="sm")
                     with gr.Column(scale=2, min_width=400, elem_classes="work-panel"):
                         gr.Markdown("### 导出结果", elem_classes="section-heading")
-                        task_status = gr.Markdown("准备就绪。导出时会显示所用编码方式和进度。", elem_classes="status-note")
+                        task_status = gr.Markdown("导出后可在这里预览成品，或打开保存文件夹。", elem_classes="status-note")
                         result_video = gr.Video(label="成品预览 · MP4", interactive=False, height=300)
                         result_gif = gr.Image(label="成品预览 · GIF", type="filepath", interactive=False, visible=False, height=300)
                         result_file = gr.File(label="保存成品副本", interactive=False)
@@ -135,30 +135,30 @@ def build_ui():
             with gr.Tab("设置与帮助", id="settings"):
                 with gr.Row(equal_height=False):
                     with gr.Column(scale=2, min_width=350, elem_classes="work-panel"):
-                        gr.Markdown("### 存储与缓存\n设置保存在当前用户目录，升级后继续使用。", elem_classes="section-heading")
+                        gr.Markdown("### 存储与缓存\n轻剪会为当前电脑账号保存设置，升级后仍可沿用。", elem_classes="section-heading")
                         download_dir = gr.Textbox(value=config["download_dir"], label="下载素材保存文件夹")
                         days = gr.Slider(1, 90, value=config["cache_days"], step=1, label="历史缓存保留天数")
                         with gr.Row():
                             save_settings = gr.Button("保存设置", variant="primary")
                             load_settings = gr.Button("重新读取设置")
                         settings_status = gr.Markdown("")
-                        gr.Markdown("成品目录、格式和编码方式在“导出成品”页设置；点击保存也会记住这些选项。")
+                        gr.Markdown("点“保存设置”也会记住“导出成品”页选好的文件夹、格式和编码方式。")
                         with gr.Row():
                             open_downloads = gr.Button("打开下载文件夹")
                             open_exports = gr.Button("打开成品文件夹")
                         clear_cache = gr.Button("清理历史缓存")
-                        gr.Markdown("当前素材和预览受保护，退出时清理。下载素材和导出成品不会删除。")
+                        gr.Markdown("只清理以前运行时留下的临时文件。下载的视频和导出的成品会保留。")
                     with gr.Column(scale=1, min_width=300, elem_classes="work-panel"):
-                        gr.Markdown("### 使用帮助\n1. 导入素材，设置起止时间或分割片段。\n2. 在对应分组中应用声音、速度或画面效果。\n3. 前往导出页，保存成品。\n\n**长视频提示**：水印与裁剪需逐帧处理；显卡加速支持的解码与编码环节，耗时也取决于视频长度与分辨率。", elem_classes="section-heading")
+                        gr.Markdown("### 使用帮助\n**怎样剪掉中间一段？**\n\n1. 在要剪掉的部分开头暂停，点“在播放位置分割”。\n2. 选中后一段，播放到要剪掉的部分结尾，再分割一次。\n3. 选中中间那段，点“删除”。选错了可以点“撤销”。\n4. 转到“导出成品”，选好格式和保存文件夹，点“开始导出”。\n\n**导出为什么慢？**\n\n显卡可以加速视频的解码和编码。裁剪和淡化水印仍需 CPU 逐帧处理。视频越长、分辨率越高，通常越费时。", elem_classes="section-heading")
                         check_update = gr.Button("检查正式版更新")
                         update_status = gr.Markdown(f"版本 {runtime.APP_VERSION} · [版本与下载页面]({runtime.RELEASES_URL})")
                         with gr.Accordion("诊断信息", open=False):
-                            gr.Markdown("复制前请检查路径中的用户名。链接和常见登录凭据会隐藏。")
+                            gr.Markdown("轻剪会隐藏链接和常见登录信息。发给别人前，请检查文件路径里是否有你的用户名。")
                             diagnostic_button = gr.Button("生成诊断信息")
                             diagnostic_text = gr.Textbox(label="可复制的诊断信息", lines=8, buttons=["copy"], interactive=False)
                         reopen = gr.Button("重新打开页面")
                         exit_app = gr.Button("退出程序", variant="stop")
-                        gr.Markdown("点击“退出程序”会关闭轻剪窗口和后台。只关闭窗口后，再次双击可重新打开。")
+                        gr.Markdown("只关窗口或标签页，轻剪仍在后台运行。要完全退出，请点“退出程序”。")
         with gr.Accordion("错误详情", open=False):
             details = gr.Textbox(label="详情", interactive=False, lines=4, buttons=["copy"])
 
