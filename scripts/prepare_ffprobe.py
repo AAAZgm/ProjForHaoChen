@@ -14,7 +14,10 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "8.1.2"
-URL = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-8.1.2-essentials_build.zip"
+# Gyan rotates older packages off the build server. The versioned GitHub
+# release retains the original ZIP with the same pinned digest.
+URL = (f"https://github.com/GyanD/codexffmpeg/releases/download/{VERSION}/"
+       f"ffmpeg-{VERSION}-essentials_build.zip")
 SHA256 = "db580001caa24ac104c8cb856cd113a87b0a443f7bdf47d8c12b1d740584a2ec"
 SOURCE_URL = f"https://www.ffmpeg.org/releases/ffmpeg-{VERSION}.tar.xz"
 SOURCE_SHA256 = "464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c"
@@ -93,17 +96,14 @@ def digest(path):
     return result.hexdigest()
 
 
-def prepare():
-    if os.name != "nt":
-        prepare_posix()
-        return
+def prepare_windows():
     cache = ROOT / ".cache" / "ffprobe"
     cache.mkdir(parents=True, exist_ok=True)
     archive = cache / f"ffmpeg-{VERSION}.zip"
     if not archive.exists() or digest(archive) != SHA256:
         partial = archive.with_suffix(".part")
         try:
-            print(f"Downloading pinned ffprobe {VERSION} from gyan.dev...", flush=True)
+            print(f"Downloading pinned ffprobe {VERSION} from {URL}", flush=True)
             with urllib.request.urlopen(URL, timeout=60) as response, partial.open("wb") as output:
                 shutil.copyfileobj(response, output)
             if digest(partial) != SHA256:
@@ -121,6 +121,13 @@ def prepare():
     (destination / "source.json").write_text(json.dumps(dict(version=VERSION, url=URL,
         archive_sha256=SHA256, binary_sha256=digest(destination / "ffprobe.exe")), indent=2), encoding="utf-8")
     print(f"Verified ffprobe installed: {destination}", flush=True)
+
+
+def prepare():
+    if os.name == "nt":
+        prepare_windows()
+    else:
+        prepare_posix()
 
 
 if __name__ == "__main__":

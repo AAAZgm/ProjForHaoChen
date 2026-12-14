@@ -1,5 +1,7 @@
 """Distribution invariants and POSIX process ownership."""
+import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import signal
@@ -10,6 +12,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
@@ -19,8 +22,34 @@ import prepare_ffprobe
 
 
 class PlatformPackaging(unittest.TestCase):
+    def test_windows_clean_install_checks_download_and_reuses_verified_cache(self):
+        archive = io.BytesIO()
+        version = prepare_ffprobe.VERSION
+        with zipfile.ZipFile(archive, "w") as package:
+            for member in ("bin/ffprobe.exe", "LICENSE", "README.txt"):
+                package.writestr(f"ffmpeg-{version}-essentials_build/{member}", member)
+        expected = hashlib.sha256(archive.getvalue()).hexdigest()
+        archive.seek(0)
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.object(prepare_ffprobe, "ROOT", Path(temp)), \
+                patch.object(prepare_ffprobe, "SHA256", expected), \
+                patch.object(prepare_ffprobe.urllib.request, "urlopen",
+                             side_effect=[io.BytesIO(b"invalid ZIP"), archive]) as fetch:
+            target = Path(temp) / "src/vendor/ffprobe"
+            with self.assertRaisesRegex(RuntimeError, "checksum mismatch"):
+                prepare_ffprobe.prepare_windows()
+            self.assertFalse(target.exists())
+            self.assertEqual(list((Path(temp) / ".cache/ffprobe").iterdir()), [])
+            prepare_ffprobe.prepare_windows()
+            prepare_ffprobe.prepare_windows()
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(fetch.call_args.args[0],
+                             f"https://github.com/GyanD/codexffmpeg/releases/download/{version}/"
+                             f"ffmpeg-{version}-essentials_build.zip")
+            self.assertEqual((target / "ffprobe.exe").read_bytes(), b"bin/ffprobe.exe")
+            self.assertEqual(json.loads((target / "source.json").read_text())["archive_sha256"], expected)
+
     def test_source_mirrors_reject_wrong_hash_before_fallback(self):
-        import hashlib
         good = b"verified source"
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "source.tar.xz"
