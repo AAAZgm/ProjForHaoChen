@@ -39,6 +39,7 @@ Mac 用户可在苹果菜单的“关于本机”里查看芯片和系统版本�
 | --- | --- |
 | 怎么框选画面、找回成品或解决下载失败 | [使用指南](docs/PORTABLE_README.md) |
 | 最近加了哪些功能、修了哪些问题 | [版本记录](CHANGELOG.md) · [全部发行版](https://github.com/AAAZgm/ProjForHaoChen/releases) |
+| 查看仅音频导出截图、四个包的测试结果和校验值 | [1.2.0-beta.4 验证记录](docs/BETA4_VALIDATION.md) |
 | 哪些系统已经试过，接下来做什么 | [项目进度和计划](PROJECT_PLAN.md) · [试用记录](docs/USER_TRIALS.md) |
 | 如何从源码启动、测试和打包 | [开发指南](src/README.md) · [发布步骤](docs/RELEASING.md) |
 
