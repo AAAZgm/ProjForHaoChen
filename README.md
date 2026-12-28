@@ -4,14 +4,14 @@
 
 ## 下载轻剪
 
-当前公开试用版为 [1.2.0-beta.3](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.2.0-beta.3)。按电脑型号选一行下载，**完整解压**后打开 `BiliVideoTool` 文件夹。无需另装 Python 或 FFmpeg。
+当前公开试用版为 [1.2.0-beta.4](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.2.0-beta.4)。按电脑型号选一行下载，**完整解压**后打开 `BiliVideoTool` 文件夹。无需另装 Python 或 FFmpeg。
 
 | 你的电脑 | 下载 | 解压后怎么启动 |
 | --- | --- | --- |
-| Windows 10 / 11，x64 | [Windows 版 · ZIP](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.3/bili-video-tool-1.2.0-beta.3-windows-x64.zip) | 双击 `BiliVideoTool.exe` |
-| macOS 15 或更新，Apple 芯片（M 系列） | [Mac 版 · Apple 芯片](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.3/bili-video-tool-1.2.0-beta.3-macos-arm64.tar.gz) | 双击 `Start.command` |
-| macOS 15 或更新，Intel 处理器 | [Mac 版 · Intel](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.3/bili-video-tool-1.2.0-beta.3-macos-x64.tar.gz) | 双击 `Start.command` |
-| Linux x64，按 Ubuntu 22.04（glibc 2.35）构建 | [Linux 版 · tar.gz](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.3/bili-video-tool-1.2.0-beta.3-linux-x64.tar.gz) | 在文件夹里打开终端，运行 `./start.sh` |
+| Windows 10 / 11，x64 | [Windows 版 · ZIP](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.4/bili-video-tool-1.2.0-beta.4-windows-x64.zip) | 双击 `BiliVideoTool.exe` |
+| macOS 15 或更新，Apple 芯片（M 系列） | [Mac 版 · Apple 芯片](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.4/bili-video-tool-1.2.0-beta.4-macos-arm64.tar.gz) | 双击 `Start.command` |
+| macOS 15 或更新，Intel 处理器 | [Mac 版 · Intel](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.4/bili-video-tool-1.2.0-beta.4-macos-x64.tar.gz) | 双击 `Start.command` |
+| Linux x64，按 Ubuntu 22.04（glibc 2.35）构建 | [Linux 版 · tar.gz](https://github.com/AAAZgm/ProjForHaoChen/releases/download/v1.2.0-beta.4/bili-video-tool-1.2.0-beta.4-linux-x64.tar.gz) | 在文件夹里打开终端，运行 `./start.sh` |
 
 Mac 用户可在苹果菜单的“关于本机”里查看芯片和系统版本。Mac 版尚未经过 Apple 公证。遇到首次启动提示、找不到窗口或想核对文件完整性，请看[便携版使用指南](docs/PORTABLE_README.md)。
 
@@ -29,7 +29,7 @@ Mac 用户可在苹果菜单的“关于本机”里查看芯片和系统版本�
 - **从抖音下载一条视频**　整段分享文案、短链接和作品页都能识别。文案和同一条短链接一起粘贴，只会下载一次。部分公开视频需要电脑上有 Edge、Chrome 或 Chromium。已在 Windows 和 Ubuntu 24.04 上实测抖音下载，macOS 上还没做这项联网测试。
 - **从 B 站挑几集下载**　如果同一投稿里有多个分集（多 P），到“批量与拼接”选择需要的几集。只想要其中一集，也可以直接粘贴带分集编号的链接。
 - **去掉中间一段**　在这段的开头和结尾各分割一次，删除中间的片段。剩下的片段会按列表顺序导出。也可以单独消音、调速、裁剪画面或做成 GIF 动图。
-- **只留声音**　源码版在“导出成品”里选“仅音频”，可保存为 MP3、M4A 或 WAV。使用公开版 1.2.0-beta.3 时，请在“批量与拼接”里将当前剪辑加入列表，再选择音频格式。
+- **只留声音**　在“导出成品”里选“仅音频”，可保存为 MP3、M4A 或 WAV，导出后可以直接试听。想要完整音轨，导入视频后直接导出即可。剪过的视频会保留片段顺序、截取、倍速和消音。
 - **批量导出与拼接**　在“批量与拼接”里排好素材顺序，可以分别导出，也可以合成一个视频或音频文件。
 - **下次接着剪**　把当前剪辑加入批量列表，保存为 `.qjproj` 编辑方案。方案里包含原素材，换电脑也能继续编辑。分享前请留意文件大小和素材隐私。
 

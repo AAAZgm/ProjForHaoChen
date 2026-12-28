@@ -4,9 +4,13 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import sys
 import threading
 import time
 from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from modules import ffmpeg_util
 
 
 def check_editor(url, source, downloads):
@@ -41,8 +45,14 @@ def check_editor(url, source, downloads):
         assert region[1]["data"][0][7] > 0
         gif = call("export_video", "GIF 动图", 10, .5)
         assert gif[2] and Path(gif[2]).is_file() and "导出完成" in gif[3], str(gif)
-        audio = call("export_video", "仅音频", 10, .5, "片段声音", "", "auto", "mp3", "128k")
-        assert audio[2] and Path(audio[2]).suffix == ".mp3" and "导出完成" in audio[3], str(audio)
+        audio_only = {}
+        for fmt, codec in (("mp3", "mp3"), ("m4a", "aac"), ("wav", "pcm_s16le")):
+            audio = call("export_video", "仅音频", 10, .5, "片段声音", "", "auto", fmt, "128k")
+            assert audio[2] and Path(audio[2]).suffix == "." + fmt and "导出完成" in audio[3], str(audio)
+            streams = ffmpeg_util.probe(audio[2])["streams"]
+            assert [(s["codec_type"], s["codec_name"]) for s in streams] == [("audio", codec)], streams
+            ffmpeg_util.run_ffmpeg(["-v", "error", "-xerror", "-i", audio[2], "-f", "null", "-"])
+            audio_only[fmt] = codec
         # A second client must have no source, selection or effects from the first.
         empty = other.submit("通用 MP4", 15, .5, "", "", api_name="/export_video").result(timeout=30)
         assert "请先导入" in empty[3], str(empty)
@@ -97,7 +107,7 @@ def check_editor(url, source, downloads):
             server.shutdown()
             server.server_close()
             thread.join()
-        return dict(status="passed", auto_import="passed", split_reorder_history="passed",
+        return dict(status="passed", audio_only=audio_only, auto_import="passed", split_reorder_history="passed",
                     crop_preview_gif="passed", session_isolation="passed", cancel_then_mp4="passed",
                     download_worker_local_http="passed", cancel_download_then_export="passed")
     finally:

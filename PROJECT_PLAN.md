@@ -1,6 +1,6 @@
 # 轻剪的进度和计划
 
-截至 2026 年 12 月 14 日，轻剪已经能在 Windows、Linux 和 macOS 上使用。最新公开试用版 [1.2.0-beta.3](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.2.0-beta.3) 加入了抖音单条视频下载。想直接上手，请看[下载和启动步骤](README.md)。
+截至 2026 年 12 月 28 日，轻剪已经能在 Windows、Linux 和 macOS 上使用。[1.2.0-beta.4](https://github.com/AAAZgm/ProjForHaoChen/releases/tag/v1.2.0-beta.4) 支持在“导出成品”里直接保存并试听 MP3、M4A 和 WAV。想直接上手，请看[下载和启动步骤](README.md)。
 
 ## E 阶段进展
 
