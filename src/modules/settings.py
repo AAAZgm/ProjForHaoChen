@@ -9,7 +9,10 @@ import time
 
 from . import runtime
 
-PRESETS = ["通用 MP4", "较小 MP4", "GIF 动图"]
+PRESETS = ["通用 MP4", "较小 MP4", "GIF 动图", "仅音频"]
+AUDIO_FORMATS = ["mp3", "m4a", "wav"]
+AUDIO_QUALITY = {"auto": "自动（优先保留原音轨）", "128k": "标准 · 128 kbps",
+                 "192k": "高品质 · 192 kbps", "320k": "最高 · 320 kbps"}
 _lock = threading.RLock()
 _notice = ""
 
@@ -17,7 +20,8 @@ _notice = ""
 def defaults():
     return dict(schema=1, output_dir=str(runtime.data_dir() / "output"),
                 download_dir=str(runtime.data_dir() / "downloads"),
-                preset=PRESETS[0], gif_fps=15, gif_scale=.5, cache_days=7, acceleration="auto")
+                preset=PRESETS[0], gif_fps=15, gif_scale=.5, cache_days=7, acceleration="auto",
+                audio_format="mp3", audio_quality="auto")
 
 
 def validate(values):
@@ -35,6 +39,8 @@ def validate(values):
             raise ValueError("保存目录不能放在程序缓存中，请选择其他文件夹")
     if result["preset"] not in PRESETS:
         raise ValueError("请选择有效的导出预设")
+    if result["audio_format"] not in AUDIO_FORMATS or result["audio_quality"] not in list(AUDIO_QUALITY):
+        raise ValueError("请选择有效的音频格式和音质")
     if result["acceleration"] not in ("auto", "cpu"):
         raise ValueError("请选择自动加速或 CPU 兼容模式")
     for key, low, high in (("gif_fps", 5, 30), ("cache_days", 1, 90)):

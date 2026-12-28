@@ -13,6 +13,7 @@ from PIL import Image
 
 from modules import download_job, ffmpeg_util, runtime, tasks, settings, storage, diagnostics, lifecycle, updates, encoding
 from modules.pipeline import VideoPipeline
+from modules.audio_export import export_audio, can_copy_audio
 from modules.segmenter import make_full_segment, validate_segments
 from modules.table import TABLE_HEADERS, TABLE_DATATYPE, segments_to_table, table_to_segments
 from modules.workspace import Workspace
@@ -61,10 +62,25 @@ watch('value', refresh); refresh();
 '''
 
 
-def summary(project, preset="通用 MP4", fps=15, scale=.5, directory=""):
+def summary(project, preset="通用 MP4", fps=15, scale=.5, directory="", audio_format="mp3", audio_quality="auto"):
     if not project.path:
-        return "导入视频后显示成品时长、尺寸和保存位置。"
+        return "导入视频后显示成品时长和保存位置。"
     duration, w, h = project.estimate(preset)
+    if preset == "仅音频":
+        if not project.info.get("has_audio"):
+            return "**视频没有音轨，请换一个带声音的视频。**"
+        kept = [s for s in project.segments if not s.deleted]
+        if not kept:
+            return "请至少保留一个片段。"
+        if audio_format == "wav":
+            detail = "PCM · 44.1 kHz · 16 位 · 双声道"
+        elif audio_quality == "auto" and len(kept) == 1 and can_copy_audio(kept[0], project.info, audio_format):
+            detail = "优先直接提取原音轨"
+        else:
+            detail = settings.AUDIO_QUALITY["192k" if audio_quality == "auto" else audio_quality]
+        warning = "所有保留片段都已消音，导出的音频将没有声音。\n\n" if all(s.mute for s in kept) else ""
+        return (f"{warning}**{len(kept)} 个片段 · 音频时长约 {duration:.2f} 秒**\n\n"
+                f"{audio_format.upper()} · {detail} · 保存到 `{directory or settings.load()['output_dir']}`")
     if preset == "GIF 动图":
         w, h = max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2)
     return (f"**{len([s for s in project.segments if not s.deleted])} 个片段 · 成品时长约 {duration:.2f} 秒 · {w} × {h}**\n\n"
@@ -211,7 +227,14 @@ def prepare_frame(project, at, progress=gr.Progress()):
         return gr.skip(), tasks.friendly_error(error)
 
 
-def export_video(project, preset, fps, scale, name="", directory="", acceleration="auto", progress=gr.Progress()):
+def audio_preview(project):
+    path = project.last_output
+    visible = Path(path).suffix.lower()[1:] in settings.AUDIO_FORMATS and Path(path).is_file()
+    return gr.update(value=path if visible else None, visible=visible)
+
+
+def export_video(project, preset, fps, scale, name="", directory="", acceleration="auto",
+                 audio_format="mp3", audio_quality="auto", progress=gr.Progress()):
     started = time.monotonic()
     try:
         if not project.path:
@@ -224,19 +247,27 @@ def export_video(project, preset, fps, scale, name="", directory="", acceleratio
         # iteration. Never suspend while tasks.task() owns its ContextVar token.
         yield gr.skip(), gr.skip(), gr.skip(), "正在准备导出，请稍候…", ""
         with tasks.task(project.id, cb):
+            audio = preset == "仅音频"
+            gif = preset == "GIF 动图"
             options = settings.save(output_dir=directory or settings.load()["output_dir"],
-                                    preset=preset, gif_fps=fps, gif_scale=scale, acceleration=acceleration)
-            pipeline = VideoPipeline()
-            output = pipeline.process(source, segments,
-                out_format="gif" if preset == "GIF 动图" else "mp4",
-                out_dir=options["output_dir"], out_name=name, gif_fps=int(fps), gif_scale=float(scale),
-                preset="small" if preset == "较小 MP4" else "standard", on_progress=cb, acceleration=acceleration)
+                                    preset=preset, gif_fps=fps, gif_scale=scale, acceleration=acceleration,
+                                    audio_format=audio_format, audio_quality=audio_quality)
+            if audio:
+                output = export_audio([(source, segments)], options["output_dir"], name, audio_format, cb,
+                                      quality=audio_quality, require_audio=True)
+                label = f"{audio_format.upper()} 音频"
+            else:
+                pipeline = VideoPipeline()
+                output = pipeline.process(source, segments,
+                    out_format="gif" if gif else "mp4",
+                    out_dir=options["output_dir"], out_name=name, gif_fps=int(fps), gif_scale=float(scale),
+                    preset="small" if preset == "较小 MP4" else "standard", on_progress=cb, acceleration=acceleration)
+                label = encoding.label(pipeline.last_engine, pipeline.last_decoder)
             project.last_output = allow_result(output)
             diagnostics.LOG.info("Export completed: %s", output)
-        gif = preset == "GIF 动图"
-        yield (gr.update(value=None if gif else output, visible=not gif),
+        yield (gr.update(value=None if gif or audio else output, visible=not (gif or audio)),
                 gr.update(value=output if gif else None, visible=gif), output,
-                f"导出完成 · {encoding.label(pipeline.last_engine, pipeline.last_decoder)} · 用时 {time.monotonic() - started:.1f} 秒\n\n文件保存在：{output}", "")
+                f"导出完成 · {label} · 用时 {time.monotonic() - started:.1f} 秒\n\n文件保存在：{output}", "")
     except Exception as error:
         yield gr.skip(), gr.skip(), gr.skip(), tasks.friendly_error(error), diagnostics.error("export", error)
 
@@ -260,10 +291,12 @@ def cancel_task(project):
     return "正在取消任务并清理临时文件，请稍候…" if tasks.cancel(project.id) else "当前没有运行中的任务"
 
 
-def save_preferences(output, download, preset, fps, scale, days, acceleration="auto"):
+def save_preferences(output, download, preset, fps, scale, days, acceleration="auto",
+                     audio_format="mp3", audio_quality="auto"):
     try:
         settings.save(output_dir=output, download_dir=download, preset=preset,
-                      gif_fps=fps, gif_scale=scale, cache_days=days, acceleration=acceleration)
+                      gif_fps=fps, gif_scale=scale, cache_days=days, acceleration=acceleration,
+                      audio_format=audio_format, audio_quality=audio_quality)
         return "设置已保存，下次启动会自动沿用。其他已打开的页面可点“重新读取设置”同步。"
     except Exception as error:
         diagnostics.error("settings", error)

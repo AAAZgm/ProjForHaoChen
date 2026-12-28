@@ -117,9 +117,11 @@ def get_video_info(path: str) -> Dict:
     duration = _positive(stream.get("duration")) or _positive(metadata.get("format", {}).get("duration"))
     if duration <= 0 or min(width, height) < 2:
         raise RuntimeError("无法读取视频时长或画面，请确认文件完整且未损坏")
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
     return dict(duration=duration, width=width, height=height,
                 fps=_positive(stream.get("avg_frame_rate")) or _positive(stream.get("r_frame_rate")),
-                has_audio=any(s.get("codec_type") == "audio" for s in streams), rotation=angle,
+                has_audio=bool(audio), rotation=angle, audio_codec=audio.get("codec_name", ""),
+                audio_duration=_positive(audio.get("duration")), audio_start=audio.get("start_time"),
                 codec=stream.get("codec_name", ""), pixel_format=stream.get("pix_fmt", ""))
 
 
@@ -154,6 +156,7 @@ def run_ffmpeg(
     total_duration: float = 0.0,
     on_progress: ProgressCallback = None,
     extra_message: str = "处理中",
+    cwd=None,
 ) -> subprocess.CompletedProcess:
     """执行一条 ffmpeg 命令。
 
@@ -162,6 +165,7 @@ def run_ffmpeg(
       total_duration  视频总时长（秒），用于换算进度百分比；传 0 则不报告进度
       on_progress     进度回调 callback(percent, message)
       extra_message   进度消息前缀
+      cwd             子进程工作目录，供拼接清单使用相对路径
 
     实现方式：通过 `-progress pipe:1 -nostats` 让 ffmpeg 把进度信息
     写到 stdout，逐行解析 out_time_us（已处理的时间，微秒）。
@@ -173,6 +177,7 @@ def run_ffmpeg(
 
     process = subprocess.Popen(
         cmd,
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,

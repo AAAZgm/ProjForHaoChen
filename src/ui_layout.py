@@ -109,10 +109,17 @@ def build_ui():
                     with gr.Column(scale=1, min_width=320, elem_classes="work-panel"):
                         gr.Markdown("### 导出选项", elem_classes="section-heading")
                         preset = gr.Radio(actions.PRESETS, value=config["preset"], label="成品格式")
-                        gr.Markdown("保留剪辑后的画面尺寸，选“通用 MP4”。想减小文件，选“较小 MP4”。GIF 动图没有声音。")
+                        is_audio = config["preset"] == "仅音频"
+                        video_help = gr.Markdown("保留剪辑后的画面尺寸，选“通用 MP4”。想减小文件，选“较小 MP4”。GIF 动图没有声音。", visible=not is_audio)
+                        audio_format = gr.Radio([(fmt.upper(), fmt) for fmt in settings.AUDIO_FORMATS],
+                            value=config["audio_format"], label="音频格式", visible=is_audio,
+                            info="按片段顺序保留声音，截取、倍速和消音仍然生效。")
+                        audio_quality = gr.Dropdown([(label, key) for key, label in settings.AUDIO_QUALITY.items()],
+                            value=config["audio_quality"], label="音质", visible=is_audio and config["audio_format"] != "wav",
+                            info="自动模式下，整段音频格式兼容时直接提取，否则按 192 kbps 导出。")
                         fps = gr.Slider(5, 30, value=config["gif_fps"], step=1, label="GIF 帧率", visible=config["preset"] == "GIF 动图")
                         scale = gr.Slider(.1, 1, value=config["gif_scale"], step=.05, label="GIF 缩放比例", visible=config["preset"] == "GIF 动图")
-                        acceleration = gr.Dropdown([("自动加速（推荐）", "auto"), ("CPU 兼容模式", "cpu")], value=config["acceleration"], label="编码方式", info="自动加速会优先使用支持的 NVIDIA 显卡。加速失败时，轻剪会自动改用 CPU。")
+                        acceleration = gr.Dropdown([("自动加速（推荐）", "auto"), ("CPU 兼容模式", "cpu")], value=config["acceleration"], label="编码方式", visible=not is_audio, info="自动加速会优先使用支持的 NVIDIA 显卡。加速失败时，轻剪会自动改用 CPU。")
                         output_name = gr.Textbox(label="成品文件名（不含扩展名）", placeholder="留空自动命名，遇到同名文件会加后缀")
                         output_dir = gr.Textbox(value=config["output_dir"], label="成品保存文件夹", info="填写文件夹的完整路径，轻剪会在导出时记住它。")
                         estimate = gr.Markdown(actions.summary(Workspace()), elem_classes="status-note")
@@ -124,6 +131,7 @@ def build_ui():
                         task_status = gr.Markdown("导出后可在这里预览成品，或打开保存文件夹。", elem_classes="status-note")
                         result_video = gr.Video(label="成品预览 · MP4", interactive=False, height=300)
                         result_gif = gr.Image(label="成品预览 · GIF", type="filepath", interactive=False, visible=False, height=300)
+                        result_audio = gr.Audio(label="成品试听", interactive=False, visible=False, format=None)
                         result_file = gr.File(label="保存成品副本", interactive=False)
                         with gr.Row():
                             open_file = gr.Button("打开成品")
@@ -165,7 +173,7 @@ def build_ui():
         edit_outputs = [state, selected, table, start, end, mute, speed, status]
         import_outputs = edit_outputs + [source, canvas, cursor]
         studio_ui.bind(studio_panel, state, import_outputs, pages)
-        summary_inputs = [state, preset, fps, scale, output_dir]
+        summary_inputs = [state, preset, fps, scale, output_dir, audio_format, audio_quality]
         def refresh(event):
             event.then(actions.summary, summary_inputs, estimate, api_visibility="private")
             return event
@@ -189,12 +197,19 @@ def build_ui():
         cursor.input(None, cursor, js="(t) => {const v=document.querySelector('#source-player video'); if(v) v.currentTime=t;}")
         frame_button.click(actions.prepare_frame, [state, cursor], [canvas, status], api_name="prepare_frame")
         preview.click(actions.preview_segment, state, [short_video, status, details], concurrency_limit=None, api_name="preview_segment")
-        export.click(actions.export_video, [state, preset, fps, scale, output_name, output_dir, acceleration],
+        export.click(actions.export_video, [state, preset, fps, scale, output_name, output_dir, acceleration, audio_format, audio_quality],
                      [result_video, result_gif, result_file, task_status, details], concurrency_limit=None,
-                     show_progress_on=[task_status], api_name="export_video")
+                     show_progress_on=[task_status], api_name="export_video").then(
+            actions.audio_preview, state, result_audio, api_visibility="private")
         cancel.click(actions.cancel_task, state, task_status, queue=False, api_name="cancel_task")
-        preset.change(lambda p: (gr.update(visible=p == "GIF 动图"), gr.update(visible=p == "GIF 动图")), preset, [fps, scale], api_visibility="private")
-        for control in (preset, fps, scale, output_dir):
+        def format_controls(p, fmt):
+            audio, gif = p == "仅音频", p == "GIF 动图"
+            return [gr.update(visible=v) for v in (gif, gif, not audio, not audio, audio, audio and fmt != "wav")]
+        preset.change(format_controls, [preset, audio_format],
+                      [fps, scale, video_help, acceleration, audio_format, audio_quality], api_visibility="private")
+        audio_format.change(lambda p, fmt: gr.update(visible=p == "仅音频" and fmt != "wav"),
+                            [preset, audio_format], audio_quality, api_visibility="private")
+        for control in (preset, fps, scale, output_dir, audio_format, audio_quality):
             control.change(actions.summary, summary_inputs, estimate, api_visibility="private")
         refresh(go_export.click(lambda: gr.update(selected="export"), outputs=pages, api_visibility="private"))
         export_page.select(actions.summary, summary_inputs, estimate, api_visibility="private")
@@ -202,9 +217,13 @@ def build_ui():
         open_file.click(actions.open_output, state, task_status, api_name="open_output", api_visibility="private")
         open_folder.click(lambda p: actions.open_output(p, True), state, task_status, api_visibility="private")
         preferences = [output_dir, download_dir, preset, fps, scale, days]
-        save_settings.click(actions.save_preferences, preferences + [acceleration], settings_status, api_name="save_settings")
+        extra_preferences = [acceleration, audio_format, audio_quality]
+        save_settings.click(actions.save_preferences, preferences + extra_preferences, settings_status, api_name="save_settings")
+        def read_extra_preferences():
+            saved = settings.load()
+            return saved["acceleration"], saved["audio_format"], saved["audio_quality"]
         load_settings.click(actions.read_preferences, outputs=preferences + [settings_status], api_name="read_settings").then(
-            lambda: settings.load()["acceleration"], outputs=acceleration, api_visibility="private")
+            read_extra_preferences, outputs=extra_preferences, api_visibility="private")
         open_downloads.click(lambda: actions.open_saved_folder("download_dir"), outputs=settings_status, api_visibility="private")
         open_exports.click(lambda: actions.open_saved_folder("output_dir"), outputs=settings_status, api_visibility="private")
         clear_cache.click(actions.cleanup, outputs=settings_status, api_name="clean_cache")

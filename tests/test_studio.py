@@ -36,7 +36,7 @@ class StudioTests(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.TemporaryDirectory(dir=self.root)
         self.directory = Path(self.work.name)
-        self.env = patch.dict(os.environ, BILI_CONFIG_HOME=str(self.directory / "config"))
+        self.env = patch.dict(os.environ, BILI_CONFIG_HOME=str(self.directory / "config#音频"))
         self.env.start()
         self.s = studio.Studio()
         self.s.add_path(self.red)
@@ -95,6 +95,61 @@ class StudioTests(unittest.TestCase):
             self.assertEqual([s["codec_type"] for s in metadata["streams"]], ["audio"])
             self.assertAlmostEqual(float(metadata["format"]["duration"]), .8, delta=.07)
             ffmpeg_util.run_ffmpeg(["-v", "error", "-i", output, "-f", "null", "-"])
+
+    def test_single_audio_exports_and_preview(self):
+        import ui
+        project = self.s.items[0].project
+        for fmt, codec in (("mp3", "mp3"), ("m4a", "aac"), ("wav", "pcm_s16le")):
+            with self.subTest(fmt=fmt), patch.object(ui, "VideoPipeline", side_effect=AssertionError):
+                result = list(ui.export_video(project, "仅音频", 15, .5, "单条", str(self.directory),
+                    audio_format=fmt, progress=lambda *a, **kw: None))[-1]
+                self.assertIn("导出完成", result[3])
+                self.assertFalse(result[0]["visible"] or result[1]["visible"])
+                self.assertEqual(ui.audio_preview(project)["value"], result[2])
+                self.assertEqual(settings.load()["audio_format"], fmt)
+                streams = ffmpeg_util.probe(result[2])["streams"]
+                self.assertEqual([s["codec_type"] for s in streams], ["audio"])
+                self.assertEqual(streams[0]["codec_name"], codec)
+                if fmt == "m4a":
+                    self.assertEqual(streams[0]["sample_rate"], "48000")
+
+    def test_audio_copy_failure_retries_but_cancel_removes_output(self):
+        project = self.s.items[0].project
+        sources = [(project.path, project.segments)]
+        original = ffmpeg_util.run_ffmpeg
+        def reject_copy(args, **kwargs):
+            if "copy" in args:
+                raise RuntimeError("copy failed")
+            return original(args, **kwargs)
+        with patch.object(ffmpeg_util, "run_ffmpeg", side_effect=reject_copy) as run:
+            output = export_audio(sources, self.directory, "重试", "m4a", quality="auto")
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(ffmpeg_util.probe(output)["streams"][0]["sample_rate"], "44100")
+        with patch.object(ffmpeg_util, "run_ffmpeg", side_effect=tasks.Cancelled()) as run:
+            with self.assertRaises(tasks.Cancelled):
+                export_audio(sources, self.directory, "取消", "m4a", quality="auto")
+            self.assertEqual(run.call_count, 1)
+            self.assertFalse((self.directory / "取消.m4a").exists())
+
+    def test_single_audio_edits_quality_and_missing_track(self):
+        import ui
+        project = self.s.items[0].project
+        project.segments = [Segment(.5, 1, speed=2), Segment(0, .2, deleted=True), Segment(0, .3, mute=True)]
+        self.assertIn("0.55 秒", ui.summary(project, "仅音频"))
+        self.assertNotIn("×", ui.summary(project, "仅音频"))
+        def run(item):
+            return list(ui.export_video(item, "仅音频", 15, .5, "剪辑", str(self.directory),
+                audio_quality="128k", progress=lambda *a, **kw: None))[-1]
+        result = run(project)
+        self.assertIn("导出完成", result[3])
+        track = ffmpeg_util.probe(result[2])["streams"][0]
+        self.assertAlmostEqual(float(track["duration"]), .55, delta=.07)
+        self.assertEqual(int(track["bit_rate"]), 128000)
+        self.assertEqual(settings.load()["audio_quality"], "128k")
+        silent = self.s.items[1].project
+        self.assertIn("没有音轨", ui.summary(silent, "仅音频"))
+        self.assertIn("没有音轨", run(silent)[3])
+        self.assertEqual(len(list(self.directory.glob("*.mp3"))), 1)
 
     def test_audio_mute_and_silent_source_are_actual_silence(self):
         output = export_audio([(str(self.red), [Segment(0, .4, mute=True)]),
